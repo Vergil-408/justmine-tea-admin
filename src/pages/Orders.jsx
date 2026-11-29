@@ -172,18 +172,31 @@ export default function Orders() {
     }
   }, [orders])
 
-  // Pesanan sesuai filter tanggal (Hari Ini vs Semua)
-  const dateScopedOrders = useMemo(() => {
-    if (dateFilter !== 'today') return orders
+  const matchesDateFilter = (o, filter) => {
+    if (filter === 'all') return true
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     const todayStart = today.getTime()
-    return orders.filter((o) => {
-      const t = parseOrderTime(o)
-      // Jika antrean masih aktif, tetap tampilkan meski dari hari sebelumnya
+    const t = parseOrderTime(o)
+    if (filter === 'today') {
       if (!isUnpaidQris(o) && (o.status === 'menunggu' || o.status === 'diproses')) return true
       return t >= todayStart
-    })
+    }
+    if (filter === 'yesterday') {
+      const yesterdayStart = todayStart - 86400000
+      return t >= yesterdayStart && t < todayStart
+    }
+    if (filter === '7days') {
+      const weekStart = todayStart - 6 * 86400000
+      return t >= weekStart
+    }
+    return true
+  }
+
+  // Pesanan sesuai filter tanggal (Hari Ini / Kemarin / 7 Hari / Semua)
+  const dateScopedOrders = useMemo(() => {
+    if (dateFilter === 'all') return orders
+    return orders.filter((o) => matchesDateFilter(o, dateFilter))
   }, [orders, dateFilter])
 
   // Hitungan tab (sinkron dengan filter tanggal yang aktif)
@@ -214,17 +227,9 @@ export default function Orders() {
       list = orders.filter((o) => o.status === activeTab)
     }
 
-    // Filter tanggal jika dipilih hari ini
-    if (dateFilter === 'today') {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const todayStart = today.getTime()
-      list = list.filter((o) => {
-        const t = parseOrderTime(o)
-        // Jika antrean masih aktif, tetap tampilkan meski dari hari sebelumnya
-        if (!isUnpaidQris(o) && (o.status === 'menunggu' || o.status === 'diproses')) return true
-        return t >= todayStart
-      })
+    // Filter tanggal sesuai pilihan
+    if (dateFilter !== 'all') {
+      list = list.filter((o) => matchesDateFilter(o, dateFilter))
     }
 
     // Untuk tab antrian aktif: Urutkan KRONOLOGIS (FIFO: pesanan lebih lama/masuk duluan di urutan pertama)
@@ -327,26 +332,25 @@ export default function Orders() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Filter Hari Ini / Semua */}
-            <div className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-xl p-1 text-xs font-semibold">
-              <button
-                onClick={() => setDateFilter('today')}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                  dateFilter === 'today' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[16px]">calendar_today</span>
-                Hari Ini
-              </button>
-              <button
-                onClick={() => setDateFilter('all')}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                  dateFilter === 'all' ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[16px]">history</span>
-                Semua
-              </button>
+            {/* Filter Tanggal: Hari Ini / Kemarin / 7 Hari / Semua */}
+            <div className="inline-flex flex-wrap items-center bg-slate-50 border border-slate-200 rounded-xl p-1 text-xs font-semibold">
+              {[
+                { key: 'today', label: 'Hari Ini', icon: 'calendar_today' },
+                { key: 'yesterday', label: 'Kemarin', icon: 'event' },
+                { key: '7days', label: '7 Hari', icon: 'date_range' },
+                { key: 'all', label: 'Semua', icon: 'history' },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  onClick={() => setDateFilter(opt.key)}
+                  className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+                    dateFilter === opt.key ? 'bg-white text-slate-900 shadow-xs font-bold' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[16px]">{opt.icon}</span>
+                  {opt.label}
+                </button>
+              ))}
             </div>
 
             {/* Kontrol Audio Alert */}
